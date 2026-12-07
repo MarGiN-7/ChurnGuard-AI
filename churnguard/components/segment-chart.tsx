@@ -1,10 +1,13 @@
 'use client';
 
+import { AgentIcon } from '@/components/agent/agent-icon';
+import { useAgent } from '@/components/agent/agent-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCompact, formatNumber, formatPercent } from '@/lib/format';
 import {
   DIMENSION_OPTIONS,
   type DimensionKey,
+  dimensionLabel,
   RISK_COLOR,
   RISK_LEVELS,
   type RiskLevel,
@@ -22,8 +25,8 @@ export interface SegmentRow {
 }
 
 /**
- * 100%-stacked share bars, one per segment. Each row is a button: clicking it
- * drills the customer table into that segment.
+ * 100%-stacked share bars, one per segment. Each row's main button drills the customer table into
+ * that segment; a separate sparkle button beside it asks the agent to explain the segment.
  */
 export function SegmentChart({
   dim,
@@ -42,6 +45,7 @@ export function SegmentChart({
   selected: string | null;
   onSelect: (segment: string) => void;
 }) {
+  const { openAgent } = useAgent();
   return (
     <section
       aria-labelledby="segment-title"
@@ -105,17 +109,16 @@ export function SegmentChart({
             const dimmed = selected != null && !isSelected;
             const label = segmentLabel(dim, row.SEGMENT);
             return (
+              <div key={row.SEGMENT} className={cn('group/row flex items-center gap-1 rounded-lg', dimmed && 'opacity-45 hover:opacity-100')}>
               <button
-                key={row.SEGMENT}
                 type="button"
                 onClick={() => onSelect(row.SEGMENT)}
                 aria-pressed={isSelected}
                 aria-label={`${label}: ${formatPercent(counts.High / total)} high risk of ${formatNumber(total)} customers. Filter customers to this segment.`}
                 className={cn(
-                  'group grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-2 text-left transition-all sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6.5rem]',
+                  'group grid min-w-0 flex-1 grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-2 text-left transition-all sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6.5rem]',
                   'hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
                   isSelected && 'bg-accent ring-1 ring-primary/40',
-                  dimmed && 'opacity-45 hover:opacity-100',
                 )}
               >
                 <span className="min-w-0">
@@ -150,6 +153,20 @@ export function SegmentChart({
                   <span className="font-semibold text-foreground">${formatCompact(row.REVENUE_AT_RISK)}</span> at risk
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openAgent(
+                    `Explain the ${dimensionLabel(dim).toLowerCase()} segment "${label}": ${formatPercent(counts.High / total)} of its ${formatNumber(total)} customers are high risk. What drives that, and where should retention focus?`,
+                  )
+                }
+                aria-label={`Explain the ${label} segment`}
+                title="Explain this segment"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-all group-hover/row:opacity-100 hover:bg-accent hover:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <AgentIcon className="size-4" />
+              </button>
+              </div>
             );
           })
         )}

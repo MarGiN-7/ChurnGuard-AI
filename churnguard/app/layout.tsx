@@ -1,3 +1,4 @@
+import { AgentProvider } from '@/components/agent/agent-provider';
 import { AppHeader } from '@/components/app-header';
 import { NotificationWatcher } from '@/components/notification-watcher';
 import { QueryProvider } from '@/components/query-provider';
@@ -34,9 +35,11 @@ export default function RootLayout({
         <ThemeProvider>
           <QueryProvider>
             <ToastProvider>
-              <AppHeader />
-              {children}
-              <NotificationWatcher />
+              <AgentProvider>
+                <AppHeader />
+                {children}
+                <NotificationWatcher />
+              </AgentProvider>
             </ToastProvider>
           </QueryProvider>
         </ThemeProvider>

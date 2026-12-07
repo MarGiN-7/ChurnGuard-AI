@@ -49,6 +49,11 @@ ignore:
   - .git
   - .env*
   - snowflake.log
+  # Development-only files: Snowflake object definitions, test suite, local tooling.
+  - snowflake-objects
+  - __tests__
+  - scripts
+  - output
 
 # Secrets read via snowflake.secrets (lib/snowflake.ts) must be declared here so
 # the SPCS runtime mounts them under /secrets/<name>/. Map a logical `name` to an

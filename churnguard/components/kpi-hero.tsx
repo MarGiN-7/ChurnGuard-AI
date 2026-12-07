@@ -1,5 +1,7 @@
 'use client';
 
+import { AgentIcon } from '@/components/agent/agent-icon';
+import { useAgent } from '@/components/agent/agent-provider';
 import { CountUp } from '@/components/count-up';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCompact, formatNumber, formatPercent } from '@/lib/format';
@@ -31,6 +33,7 @@ export function KpiHero({
   isPending: boolean;
   error: Error | null;
 }) {
+  const { openAgent } = useAgent();
   if (error) {
     return (
       <section className="rounded-2xl bg-hero p-8 text-hero-foreground">
@@ -128,7 +131,23 @@ export function KpiHero({
             note="Customers with order history" />
           <Kpi label="Churn rate" pending={isPending}
             value={data ? formatPercent(Number(data.CHURN_RATE)) : null}
-            note="Share flagged high risk" accent />
+            note="Share flagged high risk" accent
+            action={
+              data ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAgent(
+                      `Why are ${formatPercent(Number(data.CHURN_RATE))} of customers (${formatNumber(counts.High)}) high risk? Break down what drives it by segment and return behavior.`,
+                    )
+                  }
+                  title="Ask why the churn rate is this high"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-hero-foreground/90 ring-1 ring-white/15 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+                >
+                  <AgentIcon className="size-3.5" /> Why?
+                </button>
+              ) : null
+            } />
           <Kpi label="Avg return rate" pending={isPending}
             value={data ? `${Number(data.AVG_RETURN_RATE).toFixed(1)}%` : null}
             note="Returns ÷ orders, per customer" />
@@ -144,16 +163,21 @@ function Kpi({
   note,
   pending,
   accent,
+  action,
 }: {
   label: string;
   value: React.ReactNode;
   note: string;
   pending: boolean;
   accent?: boolean;
+  action?: React.ReactNode;
 }) {
   return (
     <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.05] px-5 py-4 backdrop-blur-[1px]">
-      <dt className="text-[13px] text-hero-muted">{label}</dt>
+      <dt className="flex items-center justify-between gap-2 text-[13px] text-hero-muted">
+        {label}
+        {action}
+      </dt>
       <dd className="mt-1">
         {pending || value == null ? (
           <Skeleton className="h-8 w-24 bg-white/10" />

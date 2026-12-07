@@ -1,5 +1,8 @@
 'use client';
 
+import { AgentIcon } from '@/components/agent/agent-icon';
+import { useAgent } from '@/components/agent/agent-provider';
+import { SuggestedActions } from '@/components/suggested-actions';
 import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -73,6 +76,8 @@ export function ActionBoard() {
   const params = useSearchParams();
   const toast = useToast();
   const qc = useQueryClient();
+  const { openAgent } = useAgent();
+  const tab = params.get('tab') === 'suggested' ? 'suggested' : 'all';
 
   const statusParam = params.get('status');
   const status: ActionStatus | null = isStatus(statusParam) ? statusParam : null;
@@ -90,6 +95,13 @@ export function ActionBoard() {
     queryFn: () => fetchJson<ActionSummary | null>('/api/actions/summary'),
     refetchInterval: 30_000,
   });
+
+  const pendingCount = useQuery({
+    queryKey: ['proposals', 'count'],
+    queryFn: () => fetchJson<{ pending: number }>('/api/proposals?countOnly=1'),
+    refetchInterval: 60_000,
+  });
+  const pending = pendingCount.data?.pending ?? 0;
 
   const listQs = new URLSearchParams({ page: String(page) });
   if (status) listQs.set('status', status);
@@ -174,7 +186,37 @@ export function ActionBoard() {
         ))}
       </section>
 
-      <section aria-labelledby="board-title" className="animate-rise mt-6 min-w-0 rounded-2xl bg-card shadow-[var(--shadow-card)]" style={{ animationDelay: '200ms' }}>
+      <div role="tablist" aria-label="Board view" className="mt-6 flex w-fit gap-1 rounded-lg bg-secondary p-1">
+        {([
+          { key: 'all', label: 'All actions' },
+          { key: 'suggested', label: 'Agent suggested' },
+        ] as const).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setParams({ tab: t.key === 'all' ? null : t.key, status: null, page: null })}
+            className={cn(
+              'flex items-center gap-2 rounded-md px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+              tab === t.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t.key === 'suggested' && <AgentIcon className="size-4 text-primary" />}
+            {t.label}
+            {t.key === 'suggested' && pending > 0 && (
+              <span className="min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] leading-5 font-semibold text-primary-foreground tabular-nums" aria-label={`${pending} pending`}>
+                {pending > 99 ? '99+' : pending}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'suggested' ? (
+        <SuggestedActions />
+      ) : (
+      <section aria-labelledby="board-title" className="animate-rise mt-4 min-w-0 rounded-2xl bg-card shadow-[var(--shadow-card)]" style={{ animationDelay: '200ms' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:px-7">
           <h2 id="board-title" className="font-display text-xl font-semibold tracking-tight">All actions</h2>
           <div role="tablist" aria-label="Filter by status" className="flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
@@ -211,7 +253,7 @@ export function ActionBoard() {
                   <TableHead className="hidden lg:table-cell">Notes</TableHead>
                   <TableHead className="hidden sm:table-cell">Updated</TableHead>
                   <TableHead className="hidden xl:table-cell">Created by</TableHead>
-                  <TableHead className="w-14 pr-5 text-right sm:pr-7"><span className="sr-only">Actions</span></TableHead>
+                  <TableHead className="w-24 pr-5 text-right sm:pr-7"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -250,7 +292,22 @@ export function ActionBoard() {
                           {formatRelative(a.UPDATED_AT)}
                         </TableCell>
                         <TableCell className="hidden max-w-48 truncate text-muted-foreground xl:table-cell">{a.CREATED_BY ?? '—'}</TableCell>
-                        <TableCell className="pr-5 text-right sm:pr-7">
+                        <TableCell className="pr-5 text-right whitespace-nowrap sm:pr-7">
+                          {a.STATUS !== 'Resolved' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAgent(
+                                  `Suggest the next step for the open ${a.ACTION_TYPE} action on customer #${a.CUSTOMER_KEY} (status ${a.STATUS}, assigned to ${a.ASSIGNED_TO}${a.NOTES ? `, notes: "${a.NOTES.slice(0, 300)}"` : ''}). Use the customer's risk profile and the retention playbook.`,
+                                )
+                              }
+                              title="Suggest next step"
+                              aria-label={`Suggest next step for customer #${a.CUSTOMER_KEY}`}
+                              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              <AgentIcon className="size-4" />
+                            </button>
+                          )}
                           {next && (
                             <button
                               type="button"
@@ -290,6 +347,7 @@ export function ActionBoard() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -16,12 +16,15 @@ export interface ToastInput {
   /** De-duplicates: a toast with an id already on screen is not shown twice. */
   id?: string;
   onDismiss?: () => void;
+  /** Optional call to action inside the toast; clicking it also dismisses the toast. */
+  action?: { label: string; onClick: () => void; icon?: React.ReactNode };
 }
 
 interface Toast extends Required<Pick<ToastInput, 'title' | 'tone' | 'duration'>> {
   key: string;
   description?: string;
   onDismiss?: () => void;
+  action?: ToastInput['action'];
 }
 
 const ToastContext = createContext<(t: ToastInput) => void>(() => {});
@@ -63,7 +66,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToasts((all) =>
         all.some((t) => t.key === key)
           ? all
-          : [...all.slice(-3), { key, title: input.title, description: input.description, tone, duration, onDismiss: input.onDismiss }],
+          : [...all.slice(-3), { key, title: input.title, description: input.description, tone, duration, onDismiss: input.onDismiss, action: input.action }],
       );
       if (duration > 0) setTimeout(() => dismiss(key), duration);
     },
@@ -108,6 +111,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   <p className={cn('mt-0.5 text-[13px] break-words', t.tone === 'critical' ? 'text-hero-muted' : 'text-muted-foreground')}>
                     {t.description}
                   </p>
+                )}
+                {t.action && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      t.action?.onClick();
+                      dismiss(t.key);
+                    }}
+                    className={cn(
+                      'mt-2 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                      t.tone === 'critical' ? 'bg-white/10 text-hero-foreground hover:bg-white/20' : 'bg-primary/10 text-primary hover:bg-primary/15',
+                    )}
+                  >
+                    {t.action.icon}
+                    {t.action.label}
+                  </button>
                 )}
               </div>
               <button

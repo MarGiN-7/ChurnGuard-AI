@@ -1,21 +1,8 @@
-import {
-  CREATE_ACTION_SQL,
-  CUSTOMER_EXISTS_SQL,
-  listActionsSql,
-  OPEN_ACTION_FOR_CUSTOMER_SQL,
-  viewerName,
-} from '@/lib/actions';
+import { listActionsSql, viewerName } from '@/lib/actions';
 import { errorResponse } from '@/lib/churn';
-import { firstValue, querySnowflake } from '@/lib/query';
-import {
-  ACTION_TYPES,
-  ACTIONS_PAGE_SIZE,
-  type ActionRow,
-  isActionType,
-  isStatus,
-  MAX_ASSIGNEE,
-  MAX_NOTES,
-} from '@/lib/workflow';
+import { createAction } from '@/lib/create-action';
+import { querySnowflake } from '@/lib/query';
+import { ACTIONS_PAGE_SIZE, type ActionRow, isStatus } from '@/lib/workflow';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,43 +33,19 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Request body must be JSON.' }, { status: 400 });
   }
 
-  const customerKey = Number(body.customerKey);
-  const assignee = typeof body.assignedTo === 'string' ? body.assignedTo.trim() : '';
-  const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
-  const errors: string[] = [];
-  if (!Number.isSafeInteger(customerKey) || customerKey <= 0) errors.push('A valid customer is required.');
-  if (!assignee) errors.push('Assignee is required.');
-  if (assignee.length > MAX_ASSIGNEE) errors.push(`Assignee must be ${MAX_ASSIGNEE} characters or fewer.`);
-  if (!isActionType(body.actionType)) errors.push(`Action type must be one of ${ACTION_TYPES.join(', ')}.`);
-  if (notes.length > MAX_NOTES) errors.push(`Notes must be ${MAX_NOTES} characters or fewer.`);
-  if (errors.length) return Response.json({ error: errors.join(' ') }, { status: 400 });
-
-  const actionId = crypto.randomUUID();
   try {
-    const merged = await querySnowflake(CREATE_ACTION_SQL, [
-      customerKey,
-      actionId,
-      assignee,
-      body.actionType as string,
-      notes,
-      viewerName(request.headers),
-    ]);
-    if (firstValue(merged) > 0) {
-      return Response.json({ actionId, status: 'New' }, { status: 201 });
+    const result = await createAction({
+      customerKey: body.customerKey,
+      assignedTo: body.assignedTo,
+      actionType: body.actionType,
+      notes: body.notes,
+      createdBy: viewerName(request.headers),
+    });
+    if (result.status === 201) return Response.json({ actionId: result.actionId, status: 'New' }, { status: 201 });
+    if (result.status === 409) {
+      return Response.json({ error: result.error, actionId: result.actionId }, { status: 409 });
     }
-
-    // Nothing inserted: either the customer already has an open action, or it doesn't exist.
-    const open = await querySnowflake<{ ACTION_ID: string }>(OPEN_ACTION_FOR_CUSTOMER_SQL, [customerKey]);
-    if (open[0]) {
-      return Response.json(
-        { error: `already flagged: ${open[0].ACTION_ID}`, actionId: open[0].ACTION_ID },
-        { status: 409 },
-      );
-    }
-    const exists = await querySnowflake(CUSTOMER_EXISTS_SQL, [customerKey]);
-    return exists.length
-      ? Response.json({ error: 'The action was not created. Try again.' }, { status: 500 })
-      : Response.json({ error: 'Customer not found.' }, { status: 404 });
+    return Response.json({ error: result.error }, { status: result.status });
   } catch (e) {
     return errorResponse('create action', e);
   }

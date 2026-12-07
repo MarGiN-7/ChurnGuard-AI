@@ -4,6 +4,8 @@ out/
 output/
 *.tsbuildinfo
 .env.local
+.env
+.env.*
 *.log
 .DS_Store
 

@@ -1,14 +1,30 @@
 work/
 .DS_Store
+Thumbs.db
 node_modules/
 .next/
+out/
+output/
+*.tsbuildinfo
+*.log
 *.png
+!docs/screenshots/*.png
 .snowflake/
+.vscode/
+.idea/
+# Local Cortex Code CLI tracking folder (the agent spec is versioned in churnguard/snowflake-objects/)
+cortex_project/
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
 !.env.test.example
 .envrc
+connections.toml
+config.toml
+*.pem
+*.p8
+*.key
 # tests/e2e output, if downloaded or RUN_DIR is set inside the repo
 e2e-logs/
 churnguard-e2e/

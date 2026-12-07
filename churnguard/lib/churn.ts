@@ -90,6 +90,13 @@ LIMIT ${PAGE_SIZE} OFFSET ?`,
   };
 }
 
+/** One customer's metrics with the playbook recommendation and open-action flag. Binds: customer key. */
+export const CUSTOMER_RISK_SQL = `
+SELECT CUSTOMER_KEY, CHURN_RISK, CREDIT_RATING, TOTAL_ORDERS, TOTAL_SPEND, TOTAL_RETURNS, RETURN_RATE,
+       RECOMMENDED_ACTION, RULE_ID, REASON, HAS_OPEN_ACTION, OPEN_ACTION_TYPE
+FROM SFQUICKSTART_CHURNGUARD.PUBLIC.CUSTOMER_RECOMMENDATIONS
+WHERE CUSTOMER_KEY = ?`;
+
 /** Logs the full error server-side and returns a browser-safe JSON response. */
 export function errorResponse(context: string, e: unknown): Response {
   console.error(new Date().toISOString(), `[churnguard] ${context} failed`, e);

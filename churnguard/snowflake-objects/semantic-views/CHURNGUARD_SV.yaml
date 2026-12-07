@@ -1,0 +1,321 @@
+name: CHURNGUARD_SV
+description: >-
+  ChurnGuard churn analytics: customer-level churn risk, orders, spend and returns (TPC-DS 2002 sample),
+  monthly active vs churning customers, playbook-based retention recommendations per customer, and the
+  live retention-action workflow (action counts, escalations, alert notifications).
+tables:
+  - name: CHURN_METRICS
+    synonyms: [customers, customer churn metrics]
+    description: One row per customer with lifetime orders, spend, returns, return rate and churn risk level.
+    base_table: {database: SFQUICKSTART_CHURNGUARD, schema: PUBLIC, table: CHURN_METRICS}
+    primary_key: {columns: [C_CUSTOMER_SK]}
+    dimensions:
+      - name: CUSTOMER_KEY
+        synonyms: [customer id, customer number, customer sk]
+        description: Unique customer identifier (C_CUSTOMER_SK).
+        expr: C_CUSTOMER_SK
+        data_type: NUMBER
+      - name: CHURN_RISK
+        synonyms: [risk level, churn risk level, risk tier]
+        description: "Churn risk level. 'High' means an at-risk customer (likely churner)."
+        expr: CHURN_RISK
+        data_type: VARCHAR
+        sample_values: [High, Medium, Low]
+        is_enum: true
+      - name: CREDIT_RATING
+        synonyms: [credit score, credit band]
+        description: Customer credit rating.
+        expr: CD_CREDIT_RATING
+        data_type: VARCHAR
+        sample_values: [Good, High Risk, Low Risk]
+        is_enum: true
+      - name: MARITAL_STATUS
+        description: "Marital status code: D=Divorced, M=Married, S=Single, U=Unknown, W=Widowed."
+        expr: CD_MARITAL_STATUS
+        data_type: VARCHAR
+        sample_values: [D, M, S, U, W]
+        is_enum: true
+      - name: EDUCATION_LEVEL
+        synonyms: [education status, education]
+        description: Highest education level.
+        expr: CD_EDUCATION_STATUS
+        data_type: VARCHAR
+        sample_values: [Primary, Secondary, College, 2 yr Degree, 4 yr Degree, Advanced Degree, Unknown]
+        is_enum: true
+      - name: GENDER
+        description: "Gender code: F=Female, M=Male."
+        expr: CD_GENDER
+        data_type: VARCHAR
+        sample_values: [F, M]
+        is_enum: true
+    facts:
+      - name: TOTAL_ORDERS
+        synonyms: [order count, number of orders]
+        description: Lifetime number of orders for the customer.
+        expr: TOTAL_ORDERS
+        data_type: NUMBER
+      - name: TOTAL_SPEND
+        synonyms: [lifetime spend, customer revenue, lifetime value]
+        description: Lifetime spend of the customer in USD.
+        expr: TOTAL_SPEND
+        data_type: NUMBER
+      - name: TOTAL_RETURNS
+        synonyms: [returned orders, number of returns]
+        description: Lifetime number of returned orders.
+        expr: TOTAL_RETURNS
+        data_type: NUMBER
+      - name: TOTAL_RETURN_AMOUNT
+        synonyms: [returned amount, refund amount]
+        description: Lifetime value of returns in USD.
+        expr: TOTAL_RETURN_AMT
+        data_type: NUMBER
+      - name: RETURN_RATE
+        synonyms: [return percentage]
+        description: Returns as a percentage of orders, 0 to 100.
+        expr: RETURN_RATE
+        data_type: FLOAT
+    metrics:
+      - name: CUSTOMER_COUNT
+        synonyms: [number of customers, total customers]
+        description: Number of customers.
+        expr: COUNT(C_CUSTOMER_SK)
+      - name: HIGH_RISK_CUSTOMER_COUNT
+        synonyms: [at-risk customers, number of at-risk customers, high risk customers]
+        description: Number of customers whose churn risk is High.
+        expr: COUNT_IF(CHURN_RISK = 'High')
+      - name: CHURN_RATE
+        synonyms: [share at risk, high risk share]
+        description: Share of customers whose churn risk is High, as a ratio 0 to 1.
+        expr: COUNT_IF(CHURN_RISK = 'High') / NULLIF(COUNT(C_CUSTOMER_SK), 0)
+      - name: REVENUE_AT_RISK
+        synonyms: [spend at risk, at-risk revenue]
+        description: Total lifetime spend of High churn risk customers in USD.
+        expr: SUM(IFF(CHURN_RISK = 'High', TOTAL_SPEND, 0))
+      - name: TOTAL_REVENUE
+        synonyms: [total spend, total lifetime spend]
+        description: Total lifetime spend across customers in USD.
+        expr: SUM(TOTAL_SPEND)
+      - name: AVG_RETURN_RATE
+        synonyms: [average return rate]
+        description: Average customer return rate, 0 to 100.
+        expr: AVG(RETURN_RATE)
+
+  - name: CHURN_TRENDS
+    synonyms: [monthly churn, churn trend]
+    description: One row per month in 2002 with active customers and customers showing churn signals.
+    base_table: {database: SFQUICKSTART_CHURNGUARD, schema: PUBLIC, table: CHURN_TRENDS}
+    primary_key: {columns: [MONTH]}
+    dimensions:
+      - name: MONTH
+        synonyms: [period, year month]
+        description: Calendar month as text in YYYY-MM format (2002-01 to 2002-12). Sort ascending for trends.
+        expr: MONTH
+        data_type: VARCHAR
+    facts:
+      - name: ACTIVE_CUSTOMERS
+        synonyms: [active customer count]
+        description: Customers active in the month.
+        expr: ACTIVE_CUSTOMERS
+        data_type: NUMBER
+      - name: CHURNING_CUSTOMERS
+        synonyms: [churners, churning customer count]
+        description: Customers showing churn signals in the month.
+        expr: CHURNING_CUSTOMERS
+        data_type: NUMBER
+    metrics:
+      - name: MONTHLY_ACTIVE_CUSTOMERS
+        description: Sum of active customers for the selected months.
+        expr: SUM(ACTIVE_CUSTOMERS)
+      - name: MONTHLY_CHURNING_CUSTOMERS
+        description: Sum of churning customers for the selected months.
+        expr: SUM(CHURNING_CUSTOMERS)
+      - name: CHURN_INDICATOR_RATE
+        synonyms: [monthly churn rate]
+        description: Churning customers divided by active customers, ratio 0 to 1.
+        expr: SUM(CHURNING_CUSTOMERS) / NULLIF(SUM(ACTIVE_CUSTOMERS), 0)
+
+  - name: CUSTOMER_RECOMMENDATIONS
+    synonyms: [playbook, retention playbook, recommendations]
+    description: >-
+      One row per customer with the retention action recommended by the RETENTION_PLAYBOOK rules, the rule
+      that matched and its reason, and whether the customer already has an open retention action.
+      Recommend only these actions; never invent an action type.
+    base_table: {database: SFQUICKSTART_CHURNGUARD, schema: PUBLIC, table: CUSTOMER_RECOMMENDATIONS}
+    primary_key: {columns: [CUSTOMER_KEY]}
+    dimensions:
+      - name: RECOMMENDATION_CUSTOMER_KEY
+        description: Customer identifier; joins to CHURN_METRICS.CUSTOMER_KEY.
+        expr: CUSTOMER_KEY
+        data_type: NUMBER
+      - name: RECOMMENDED_ACTION
+        synonyms: [retention action, next best action, suggested action]
+        description: Playbook-recommended retention action type.
+        expr: RECOMMENDED_ACTION
+        data_type: VARCHAR
+        sample_values: [Escalate, Offer, Call, Email]
+        is_enum: true
+      - name: RULE_ID
+        synonyms: [playbook rule, rule number]
+        description: RETENTION_PLAYBOOK rule that produced the recommendation.
+        expr: RULE_ID
+        data_type: NUMBER
+      - name: REASON
+        synonyms: [rule reason, recommendation reason, why]
+        description: Plain-language reason from the playbook rule. Cite this when recommending an action.
+        expr: REASON
+        data_type: VARCHAR
+      - name: HAS_OPEN_ACTION
+        synonyms: [already flagged, has open retention action]
+        description: TRUE when the customer already has a retention action that isn't Resolved; skip these customers.
+        expr: HAS_OPEN_ACTION
+        data_type: BOOLEAN
+      - name: OPEN_ACTION_TYPE
+        description: Action type of the customer's open retention action, if any.
+        expr: OPEN_ACTION_TYPE
+        data_type: VARCHAR
+    metrics:
+      - name: RECOMMENDED_CUSTOMER_COUNT
+        description: Number of customers with a recommendation.
+        expr: COUNT(CUSTOMER_KEY)
+      - name: UNACTIONED_RECOMMENDATION_COUNT
+        synonyms: [customers without an open action]
+        description: Customers with a recommendation and no open retention action.
+        expr: COUNT_IF(NOT HAS_OPEN_ACTION)
+
+  - name: ACTION_SUMMARY
+    synonyms: [retention action summary, action counts]
+    description: Single-row dynamic table (1 minute lag) summarizing retention actions in the ACTIONS table.
+    base_table: {database: SFQUICKSTART_CHURNGUARD, schema: PUBLIC, table: ACTION_SUMMARY}
+    facts:
+      - name: TOTAL_ACTIONS
+        description: All retention actions logged.
+        expr: TOTAL_ACTIONS
+        data_type: NUMBER
+      - name: NEW_ACTIONS
+        description: Actions with status New.
+        expr: NEW_COUNT
+        data_type: NUMBER
+      - name: IN_PROGRESS_ACTIONS
+        description: Actions with status In Progress.
+        expr: IN_PROGRESS_COUNT
+        data_type: NUMBER
+      - name: RESOLVED_ACTIONS
+        description: Actions with status Resolved.
+        expr: RESOLVED_COUNT
+        data_type: NUMBER
+      - name: OPEN_ESCALATIONS
+        synonyms: [open escalation count, unresolved escalations]
+        description: Escalate actions that aren't Resolved.
+        expr: OPEN_ESCALATIONS
+        data_type: NUMBER
+      - name: STALE_ACTIONS
+        synonyms: [stale count]
+        description: New actions created more than 24 hours ago.
+        expr: STALE_COUNT
+        data_type: NUMBER
+    metrics:
+      - name: ACTION_TOTAL
+        description: Total retention actions (0 when there are none).
+        expr: COALESCE(SUM(TOTAL_ACTIONS), 0)
+      - name: OPEN_ESCALATION_TOTAL
+        description: Open escalations (0 when there are none).
+        expr: COALESCE(SUM(OPEN_ESCALATIONS), 0)
+
+  - name: NOTIFICATIONS
+    synonyms: [alerts, escalation alerts]
+    description: Notifications written by ESCALATION_ALERT when escalations are open.
+    base_table: {database: SFQUICKSTART_CHURNGUARD, schema: PUBLIC, table: NOTIFICATIONS}
+    primary_key: {columns: [NOTIFICATION_ID]}
+    dimensions:
+      - name: NOTIFICATION_ID
+        expr: NOTIFICATION_ID
+        data_type: VARCHAR
+      - name: MESSAGE
+        description: Alert message text.
+        expr: MESSAGE
+        data_type: VARCHAR
+      - name: SEVERITY
+        description: Alert severity.
+        expr: SEVERITY
+        data_type: VARCHAR
+        sample_values: [critical, warning]
+      - name: ACKNOWLEDGED
+        description: TRUE once someone acknowledged the alert.
+        expr: ACKNOWLEDGED
+        data_type: BOOLEAN
+    time_dimensions:
+      - name: NOTIFICATION_CREATED_AT
+        description: When the alert was written (TIMESTAMP_LTZ).
+        expr: CREATED_AT
+        data_type: TIMESTAMP_LTZ
+    metrics:
+      - name: NOTIFICATION_COUNT
+        description: Number of notifications.
+        expr: COUNT(NOTIFICATION_ID)
+      - name: UNACKNOWLEDGED_NOTIFICATION_COUNT
+        description: Notifications not yet acknowledged.
+        expr: COUNT_IF(NOT ACKNOWLEDGED)
+
+relationships:
+  - name: RECOMMENDATIONS_TO_CUSTOMERS
+    left_table: CUSTOMER_RECOMMENDATIONS
+    right_table: CHURN_METRICS
+    relationship_columns:
+      - left_column: CUSTOMER_KEY
+        right_column: C_CUSTOMER_SK
+
+module_custom_instructions:
+  sql_generation: |
+    Spend and return amounts are USD. RETURN_RATE is already a percentage (0-100); churn rates are ratios.
+    For lists of customers, order by TOTAL_SPEND descending unless asked otherwise, and limit to 10 rows by default.
+    For monthly trends, order by MONTH ascending.
+
+verified_queries:
+  - name: top_high_risk_customers_by_spend
+    question: Who are the top high-risk customers by spend?
+    use_as_onboarding_question: true
+    verified_by: ChurnGuard quickstart
+    sql: |
+      SELECT m.C_CUSTOMER_SK AS customer_key, m.CD_CREDIT_RATING AS credit_rating, m.TOTAL_SPEND AS total_spend,
+             m.RETURN_RATE AS return_rate, r.RECOMMENDED_ACTION AS recommended_action, r.REASON AS reason,
+             r.HAS_OPEN_ACTION AS has_open_action
+      FROM CHURN_METRICS AS m
+      LEFT JOIN CUSTOMER_RECOMMENDATIONS AS r ON r.CUSTOMER_KEY = m.C_CUSTOMER_SK
+      WHERE m.CHURN_RISK = 'High'
+      ORDER BY m.TOTAL_SPEND DESC NULLS LAST, m.C_CUSTOMER_SK
+      LIMIT 10
+  - name: churn_risk_by_credit_rating
+    question: What is the churn risk breakdown by credit rating?
+    use_as_onboarding_question: true
+    verified_by: ChurnGuard quickstart
+    sql: |
+      SELECT CD_CREDIT_RATING AS credit_rating,
+             COUNT(*) AS customers,
+             COUNT_IF(CHURN_RISK = 'High') AS high_risk,
+             COUNT_IF(CHURN_RISK = 'Medium') AS medium_risk,
+             COUNT_IF(CHURN_RISK = 'Low') AS low_risk,
+             COUNT_IF(CHURN_RISK = 'High') / NULLIF(COUNT(*), 0) AS churn_rate
+      FROM CHURN_METRICS
+      GROUP BY CD_CREDIT_RATING
+      ORDER BY churn_rate DESC
+  - name: monthly_churn_trend
+    question: Show the monthly churn trend
+    use_as_onboarding_question: true
+    verified_by: ChurnGuard quickstart
+    sql: |
+      SELECT MONTH AS month, ACTIVE_CUSTOMERS AS active_customers, CHURNING_CUSTOMERS AS churning_customers,
+             CHURNING_CUSTOMERS / NULLIF(ACTIVE_CUSTOMERS, 0) AS churn_indicator_rate
+      FROM CHURN_TRENDS
+      ORDER BY MONTH
+  - name: high_risk_customers_without_open_action
+    question: Which high-risk customers have no open retention action?
+    use_as_onboarding_question: true
+    verified_by: ChurnGuard quickstart
+    sql: |
+      SELECT r.CUSTOMER_KEY AS customer_key, m.TOTAL_SPEND AS total_spend, r.RECOMMENDED_ACTION AS recommended_action,
+             r.RULE_ID AS rule_id, r.REASON AS reason
+      FROM CUSTOMER_RECOMMENDATIONS AS r
+      JOIN CHURN_METRICS AS m ON m.C_CUSTOMER_SK = r.CUSTOMER_KEY
+      WHERE m.CHURN_RISK = 'High' AND r.HAS_OPEN_ACTION = FALSE
+      ORDER BY m.TOTAL_SPEND DESC NULLS LAST, r.CUSTOMER_KEY
+      LIMIT 10

@@ -1,5 +1,7 @@
 'use client';
 
+import { AgentIcon } from '@/components/agent/agent-icon';
+import { useAgent } from '@/components/agent/agent-provider';
 import { type FlagTarget, FlagSheet } from '@/components/flag-sheet';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -70,6 +72,7 @@ export function CustomerTable({
   onPageChange: (p: number) => void;
 }) {
   const total = data?.total ?? 0;
+  const { openAgent } = useAgent();
   const [flagTarget, setFlagTarget] = useState<FlagTarget | null>(null);
   const pageSize = data?.pageSize ?? 10;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -137,8 +140,8 @@ export function CustomerTable({
                 <TableHead numeric>Lifetime spend</TableHead>
                 <TableHead numeric className="hidden md:table-cell">Returned</TableHead>
                 <TableHead numeric>Return rate</TableHead>
-                <TableHead className="w-14 pr-5 text-right sm:pr-7">
-                  <span className="sr-only">Flag for retention</span>
+                <TableHead className="w-24 pr-5 text-right sm:pr-7">
+                  <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -185,7 +188,20 @@ export function CustomerTable({
                           {rate.toFixed(1)}%
                         </span>
                       </TableCell>
-                      <TableCell className="pr-5 text-right sm:pr-7">
+                      <TableCell className="pr-5 text-right whitespace-nowrap sm:pr-7">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAgent(
+                              `Tell me about customer #${c.C_CUSTOMER_SK}: churn risk, spend, returns, and the playbook's recommended retention action with its reason.`,
+                            )
+                          }
+                          aria-label={`Ask about customer #${c.C_CUSTOMER_SK}`}
+                          title="Ask about this customer"
+                          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          <AgentIcon className="size-4" />
+                        </button>
                         {c.CHURN_RISK === 'High' && (
                           <button
                             type="button"
