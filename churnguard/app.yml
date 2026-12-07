@@ -1,0 +1,67 @@
+# created-by: snow-app-init; template=nextjs; ref=templates-v1; commit=ee29455edf3a2fca06469fac3d2120c495597246
+version: 2
+
+runtime: node
+
+# Where the app deploys. `snow app init` and Snowsight Workspaces fill these in
+# from your account's defaults when they create the project. `name` is upper case.
+name: CHURNGUARD
+database: SFQUICKSTART_CHURNGUARD
+schema: PUBLIC
+query_warehouse: SFQUICKSTART_CHURNGUARD_WH
+
+# Display metadata.
+label: 'ChurnGuard'
+description: Customer churn risk dashboard that helps retention teams find and prioritize at-risk customers.
+icon: public/icon.svg
+
+compute_resource: SERVERLESS
+# Serverless minimum (and default) is 3600; it scales to zero when idle. 300 is rejected here.
+auto_suspend_secs: 3600
+
+# Serverless only: the path Snowflake checks to decide whether a new version is
+# ready. Each check gives up after about 100 ms, so it points at
+# app/status/route.ts, which answers without doing any work. Without it, Snowflake
+# checks `/`, which fails once the home page waits on a query. Other compute
+# ignores it.
+health_check: /status
+
+install:
+  commands:
+    - ["npm", "ci", "--include=dev"]
+
+build:
+  commands:
+    - ["npm", "run", "build"]
+    # For standalone mode
+    - ["cp", "-r", ".next/static", ".next/standalone/.next/static"]
+    - ["cp", "-r", "public", ".next/standalone/public"]
+    # Avoid packaging extra node_modules since standalone includes its own
+    - ["rm", "-rf", "node_modules"]
+
+run:
+  command: ["node", ".next/standalone/server.js"]
+
+# Not uploaded. Each entry is a file or directory name, matched at any depth.
+ignore:
+  - node_modules
+  - .next
+  - .git
+  - .env*
+  - snowflake.log
+
+# Secrets read via snowflake.secrets (lib/snowflake.ts) must be declared here so
+# the SPCS runtime mounts them under /secrets/<name>/. Map a logical `name` to an
+# existing Snowflake SECRET object. `secrets:` (and `environment_variables:`) are
+# TOP-LEVEL keys — siblings of install/run at column 0. Do NOT nest them under
+# `run:`. Uncomment when the app uses secrets. See README → Secrets.
+# secrets:
+#   - name: SOME_API_KEY
+#     secret: DB.SCHEMA.API_KEY
+#   - name: SOME_USER_PASS
+#     secret: DB.SCHEMA.API_KEY_2
+# environment_variables are TOP-LEVEL (siblings of install/run), never under run:.
+# APP_ORIGIN is the anonymous quickstart usage marker (see repo AGENTS.md); delete to opt out.
+environment_variables:
+  - name: APP_ORIGIN
+    value: "devrel:churnguard:v1"
