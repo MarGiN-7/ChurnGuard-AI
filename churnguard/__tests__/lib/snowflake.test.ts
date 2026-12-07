@@ -25,6 +25,7 @@ const sdk = vi.hoisted(() => {
     createFetchClient: vi.fn(() => fetchClient),
     createSecretsClient: vi.fn(() => secretsClient),
     fromDefault: vi.fn(() => ({ account: 'test' })),
+    fromToml: vi.fn(() => ({ account: 'test-local' })),
     configure: vi.fn(),
   };
 });
@@ -33,6 +34,7 @@ vi.mock('@snowflake/sar-sdk', () => ({ createSarClient: sdk.createSarClient }));
 vi.mock('@snowflake/sar-sdk/auth', () => ({
   createConnectionOptions: sdk.createConnectionOptions,
   fromDefault: sdk.fromDefault,
+  fromToml: sdk.fromToml,
 }));
 vi.mock('@snowflake/sar-sdk/connections', () => ({
   createConnectionManager: sdk.createConnectionManager,

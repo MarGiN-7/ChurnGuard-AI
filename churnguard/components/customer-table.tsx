@@ -1,12 +1,14 @@
 'use client';
 
+import { type FlagTarget, FlagSheet } from '@/components/flag-sheet';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { type DimensionKey, dimensionLabel, RISK_COLOR, type RiskLevel, segmentLabel } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, X } from 'lucide-react';
+import { useState } from 'react';
 
 export interface CustomerRow {
   C_CUSTOMER_SK: string;
@@ -68,6 +70,7 @@ export function CustomerTable({
   onPageChange: (p: number) => void;
 }) {
   const total = data?.total ?? 0;
+  const [flagTarget, setFlagTarget] = useState<FlagTarget | null>(null);
   const pageSize = data?.pageSize ?? 10;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total ? (page - 1) * pageSize + 1 : 0;
@@ -133,21 +136,24 @@ export function CustomerTable({
                 <TableHead numeric className="hidden sm:table-cell">Orders</TableHead>
                 <TableHead numeric>Lifetime spend</TableHead>
                 <TableHead numeric className="hidden md:table-cell">Returned</TableHead>
-                <TableHead numeric className="pr-5 sm:pr-7">Return rate</TableHead>
+                <TableHead numeric>Return rate</TableHead>
+                <TableHead className="w-14 pr-5 text-right sm:pr-7">
+                  <span className="sr-only">Flag for retention</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isPending ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={9} className="px-5 sm:px-7">
+                    <TableCell colSpan={10} className="px-5 sm:px-7">
                       <Skeleton className="h-5 w-full" />
                     </TableCell>
                   </TableRow>
                 ))
               ) : !data?.rows.length ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={10} className="py-12 text-center text-muted-foreground">
                     No customers match these filters.
                   </TableCell>
                 </TableRow>
@@ -171,13 +177,26 @@ export function CustomerTable({
                       <TableCell numeric className="hidden sm:table-cell">{formatNumber(c.TOTAL_ORDERS)}</TableCell>
                       <TableCell numeric className="font-semibold">{formatCurrency(c.TOTAL_SPEND)}</TableCell>
                       <TableCell numeric className="hidden text-muted-foreground md:table-cell">{formatCurrency(c.TOTAL_RETURN_AMT)}</TableCell>
-                      <TableCell numeric className="pr-5 sm:pr-7">
+                      <TableCell numeric>
                         <span className="inline-flex items-center justify-end gap-2">
                           <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-muted sm:inline-block" aria-hidden>
                             <span className="block h-full rounded-full bg-primary/70" style={{ width: `${Math.min(100, rate)}%` }} />
                           </span>
                           {rate.toFixed(1)}%
                         </span>
+                      </TableCell>
+                      <TableCell className="pr-5 text-right sm:pr-7">
+                        {c.CHURN_RISK === 'High' && (
+                          <button
+                            type="button"
+                            onClick={() => setFlagTarget({ customerKey: c.C_CUSTOMER_SK, spend: c.TOTAL_SPEND, risk: c.CHURN_RISK })}
+                            aria-label={`Flag customer #${c.C_CUSTOMER_SK} for retention`}
+                            title="Flag for Retention"
+                            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-risk-high-ink focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            <Flag className="size-4" aria-hidden />
+                          </button>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -204,6 +223,7 @@ export function CustomerTable({
           </Button>
         </div>
       </div>
+      <FlagSheet target={flagTarget} onClose={() => setFlagTarget(null)} />
     </section>
   );
 }

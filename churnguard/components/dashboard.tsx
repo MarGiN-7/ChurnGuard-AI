@@ -3,7 +3,6 @@
 import { type CustomerPage, CustomerTable } from '@/components/customer-table';
 import { KpiHero, type Summary } from '@/components/kpi-hero';
 import { SegmentChart, type SegmentRow } from '@/components/segment-chart';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { type TrendRow, TrendChart } from '@/components/trend-chart';
 import { DIMENSION_OPTIONS, type DimensionKey, fetchJson, RISK_LEVELS, type RiskLevel } from '@/lib/labels';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -60,19 +59,8 @@ export function Dashboard() {
   const segmentRows = segments.data?.dim === dim ? segments.data.rows : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-      <header className="mb-6 flex items-center justify-between gap-4 lg:mb-8">
-        <div className="flex min-w-0 items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" className="size-9 shrink-0" />
-          <div className="min-w-0">
-            <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight">ChurnGuard</h1>
-            <p className="truncate text-sm text-muted-foreground">Churn risk across 2002 customer activity · TPC-DS sample</p>
-          </div>
-        </div>
-        <ThemeToggle />
-      </header>
-
+    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <h1 className="sr-only">Churn risk dashboard</h1>
       <main className="grid gap-5 lg:gap-6">
         <KpiHero data={summary.data} isPending={summary.isPending} error={summary.error} />
 

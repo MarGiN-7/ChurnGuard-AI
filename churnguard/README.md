@@ -1,6 +1,6 @@
 # ChurnGuard
 
-A customer churn risk dashboard for retention teams, running on Snowflake App Runtime. It shows how much revenue sits with at-risk customers, where that risk concentrates by demographic segment, how churn has trended month over month, and a prioritized list of the customers to contact first.
+A customer churn risk dashboard for retention teams, running on Snowflake App Runtime. It shows how much revenue sits with at-risk customers, where that risk concentrates by demographic segment, how churn has trended month over month, and a prioritized list of the customers to contact first. Teams flag high-risk customers for a retention action and work those actions through an Action Board, with escalation alerts surfaced as toasts on every page.
 
 ## Design brief
 
@@ -18,6 +18,17 @@ A customer churn risk dashboard for retention teams, running on Snowflake App Ru
 | --- | --- | --- |
 | `SFQUICKSTART_CHURNGUARD.PUBLIC.CHURN_METRICS` | one row per customer | KPIs, segment chart, customer table |
 | `SFQUICKSTART_CHURNGUARD.PUBLIC.CHURN_TRENDS` | one row per month | Trend chart |
+| `SFQUICKSTART_CHURNGUARD.PUBLIC.ACTIONS` | one row per retention action | Action Board list, KPI cards, create (MERGE) and status updates |
+| `SFQUICKSTART_CHURNGUARD.PUBLIC.NOTIFICATIONS` | one row per alert | Global toasts (read only) |
+
+## Retention workflow
+
+- **Flag:** high-risk rows in the customer table have a flag icon that opens a slide-over form (assignee, action type Call / Email / Offer / Escalate, notes). `POST /api/actions` runs one `MERGE ... WHEN NOT MATCHED THEN INSERT` keyed on the customer's actions that aren't Resolved, with an `ACTION_ID` from `crypto.randomUUID()`. If nothing is inserted it returns `409 already flagged: <action_id>`, shown as a toast.
+- **Work:** `/actions` lists every action, 25 per page, with color-coded status pills (blue New, amber In Progress, teal Resolved). Clicking a pill or the row's icon button advances it one step (`PATCH /api/actions/<id>` with `{from, to}`), which runs `UPDATE ... SET STATUS = ?, UPDATED_AT = CURRENT_TIMESTAMP() WHERE ACTION_ID = ? AND STATUS = ?`, so a stale click returns 409 instead of overwriting. Resolved is terminal; a resolved customer can be flagged again.
+- **KPIs:** `/api/actions/summary` computes the same measures as the `ACTION_SUMMARY` dynamic table directly from `ACTIONS`, so cards never lag the list.
+- **Alerts (Snowflake-only):** `ACTIONS` → `ACTION_SUMMARY` (dynamic table, 1 minute lag) → `ESCALATION_ALERT` (every minute, on open escalations) → `NOTIFICATIONS`. The app polls `/api/notifications` every 30 s and shows unacknowledged rows from the last 24 h as toasts. Dismissing a toast hides it for that browser session only; it does not set `ACKNOWLEDGED`, because the alert uses unacknowledged rows to avoid re-notifying the whole team.
+- Action types and statuses are validated in the API (Snowflake doesn't enforce CHECK constraints), every value is a `?` bind through `querySnowflake` (`lib/query.ts`), timestamps are returned as ISO 8601 with offset, and all queries use owner's rights. `CREATED_BY` is the signed-in viewer from the `sf-context-current-user` ingress header, falling back to `CURRENT_USER()`.
+- Known limit: two simultaneous flags for the same customer can both insert, because Snowflake MERGE doesn't lock against a concurrent MERGE and standard tables don't enforce unique keys.
 
 The app never queries `SNOWFLAKE_SAMPLE_DATA` directly. All queries run with owner's rights (the data is shared reference data), aggregate in SQL, and bind every user-supplied value. Dimension names come from a fixed allow-list in `lib/churn.ts`.
 
@@ -25,7 +36,13 @@ The app never queries `SNOWFLAKE_SAMPLE_DATA` directly. All queries run with own
 
 | Path | Purpose |
 | --- | --- |
-| `app/page.tsx` | Page shell (server component) |
+| `app/page.tsx` | Risk dashboard page shell (server component) |
+| `app/actions/page.tsx`, `components/action-board.tsx` | Action Board: KPI cards, status tabs, paginated action table |
+| `components/flag-sheet.tsx` | Flag-for-retention slide-over form |
+| `components/toast.tsx`, `components/notification-watcher.tsx` | Global toasts and the NOTIFICATIONS poller (mounted in `app/layout.tsx`) |
+| `components/app-header.tsx` | Shared header with Dashboard / Action Board navigation |
+| `lib/actions.ts`, `lib/workflow.ts`, `lib/query.ts` | Workflow SQL, shared types and validation, `querySnowflake` helper |
+| `app/api/actions`, `actions/[id]`, `actions/summary`, `notifications` | Workflow routes |
 | `components/dashboard.tsx` | Client dashboard: URL state, KPIs, charts, table |
 | `components/segment-chart.tsx` | Pivotable, clickable segment share bars |
 | `components/trend-chart.tsx` | Active vs churning customers over time |

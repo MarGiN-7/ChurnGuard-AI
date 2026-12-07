@@ -1,5 +1,8 @@
+import { AppHeader } from '@/components/app-header';
+import { NotificationWatcher } from '@/components/notification-watcher';
 import { QueryProvider } from '@/components/query-provider';
 import { ThemeProvider } from '@/components/theme-provider';
+import { ToastProvider } from '@/components/toast';
 import { APP_TITLE, DEFAULT_THEME, LOGO_SRC } from '@/lib/constants';
 import type { Metadata } from 'next';
 import type React from 'react';
@@ -29,7 +32,13 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
-          <QueryProvider>{children}</QueryProvider>
+          <QueryProvider>
+            <ToastProvider>
+              <AppHeader />
+              {children}
+              <NotificationWatcher />
+            </ToastProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>
